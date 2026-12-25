@@ -1,7 +1,9 @@
 const BlockUtil = require('../../src/utils/block');
 
-const { getBeanPrice, getUsdOracleTokenPrice } = require('../../src/service/price-service');
+const { getBeanPrice, getTokenPrice, getUsdOracleTokenPrice } = require('../../src/service/price-service');
 const UpgradeableContract = require('../../src/datasources/contracts/upgradeable-contract');
+const AsyncContext = require('../../src/utils/async/context');
+const { ADDRESSES } = require('../../src/constants/raw/beanstalk-arb');
 
 const defaultOptions = { blockNumber: 19000000 };
 
@@ -44,5 +46,19 @@ describe('PriceService', () => {
     mockUsdOracle.__version.mockReturnValue(2);
     const price2 = await getUsdOracleTokenPrice({ blockNumber: 20334285 });
     expect(price2.usdPrice).toBeCloseTo(3403.12);
+  });
+
+  it('should have a price for the tokens of all whitelisted pools on Arbitrum', async () => {
+    const usdOracle = {
+      getTokenUsdPrice: jest.fn().mockResolvedValue(999825n),
+      __version: jest.fn().mockReturnValue(3)
+    };
+    jest.spyOn(UpgradeableContract, 'make').mockReturnValue(usdOracle);
+
+    await AsyncContext.run({ chain: 'arb' }, async () => {
+      for (const token of ['WETH', 'WSTETH', 'WEETH', 'WBTC', 'USDC', 'USDT']) {
+        expect((await getTokenPrice(ADDRESSES[token], defaultOptions)).usdPrice).toEqual(1);
+      }
+    });
   });
 });
