@@ -42,7 +42,8 @@ class SubgraphClients {
 
   static _getClient(url) {
     if (!this._clients[url]) {
-      this._clients[url] = new GraphQLClient(url);
+      // The fetch bundled with graphql-request fails on larger responses in recent versions of Node 22
+      this._clients[url] = new GraphQLClient(url, { fetch: globalThis.fetch });
     }
     return this._clients[url];
   }

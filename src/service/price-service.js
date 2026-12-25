@@ -29,7 +29,7 @@ class PriceService {
     return readable;
   }
 
-  // In practice, current implementation of getUsdPrice can only get the wsteth/eth price
+  // On Ethereum the oracle has the prices of WETH and wstETH only. The other tokens are on Arbitrum.
   static async getUsdOracleTokenPrice(token, options = {}) {
     const block = await BlockUtil.blockFromOptions(options);
     const usdOracle = new UsdOracle({ block: block.number });
@@ -47,7 +47,7 @@ class PriceService {
   static #getPriceFunction(token) {
     if (token === C().BEAN) {
       return PriceService.getBeanPrice;
-    } else if ([C().WETH, C().WSTETH].includes(token)) {
+    } else if ([C().WETH, C().WSTETH, C().WEETH, C().WBTC, C().USDC, C().USDT].includes(token)) {
       return (options) => PriceService.getUsdOracleTokenPrice(token, options);
     }
     return () => ({
