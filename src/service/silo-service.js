@@ -30,7 +30,9 @@ class SiloService {
       }
 
       // Parallelize all calls for this account
-      const grownStalkResults = (await Promise.all(promises)).map((bi) => createNumberSpread(bi, 10, 2));
+      const grownStalkResults = (await Promise.all(promises)).map((bi) =>
+        createNumberSpread(bi, C().DECIMALS.stalk, 2)
+      );
 
       // Compute total and by asset breakdown
       let total = 0;
@@ -54,6 +56,10 @@ class SiloService {
   }
 
   static async getUnmigratedGrownStalk(accounts, options = {}) {
+    // Only the deployment on Ethereum has accounts from before Silo V3
+    if (!C().MILESTONE.siloV3Block) {
+      return { total: 0, accounts: [] };
+    }
     const block = await BlockUtil.blockForSubgraphFromOptions(C().SG.BEANSTALK, options);
     const beanstalk = Contracts.getBeanstalk();
 
