@@ -62,6 +62,10 @@ class AlchemyUtil {
     const provider = new ethers.JsonRpcProvider(url, ETHERS_NETWORKS[chain], RPC_BATCH_OPTIONS);
     // Needed to get the alchemy-sdk Contract constructor to work with an ethers v6 provider.
     provider._isProvider = true;
+    // That constructor creates an ethers v5 contract, which passes the block as a second argument. An ethers v6
+    // provider reads the block from the transaction only, and would otherwise use the latest block.
+    const v6Call = provider.call.bind(provider);
+    provider.call = (tx, blockTag) => v6Call(blockTag === undefined ? tx : { ...tx, blockTag });
     return AlchemyUtil._withRequestCounter(chain, provider);
   }
 

@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 
 const BIGINT_PREFIX = 'bigint:';
+// Entries have no expiry. Change this when previously cached values must no longer be used.
+const KEY_PREFIX = 'rpc:v2';
 
 class RpcCache {
   static _redisClient;
@@ -49,7 +51,7 @@ class RpcCache {
     }
 
     return {
-      key: `rpc:${address.toLowerCase()}:${method}:${RpcCache._hash({ args: contractArgs, blockTag })}`
+      key: `${KEY_PREFIX}:${address.toLowerCase()}:${method}:${RpcCache._hash({ args: contractArgs, blockTag })}`
     };
   }
 
