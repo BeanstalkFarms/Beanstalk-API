@@ -3,6 +3,24 @@ const fs = require('fs');
 
 const BASE_URL = 'https://graph.bean.money/';
 
+// The proxy refuses requests over its rate limit without processing them, and the limit refills continuously.
+const RATE_LIMIT_RETRY_DELAYS_MS = [300, 900, 2700];
+
+async function rawRequest(client, query) {
+  for (let attempt = 0; ; ++attempt) {
+    try {
+      return await client.rawRequest(query);
+    } catch (err) {
+      if (err?.response?.status !== 429 || attempt === RATE_LIMIT_RETRY_DELAYS_MS.length) {
+        throw err;
+      }
+      // Up to 50% extra, so that requests refused together do not return together
+      const delay = RATE_LIMIT_RETRY_DELAYS_MS[attempt] * (1 + Math.random() / 2);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 class SubgraphClients {
   static _clients = {};
 
@@ -18,7 +36,7 @@ class SubgraphClients {
   static fromUrl(url) {
     const requestFunction = async (query) => {
       const client = this._getClient(url);
-      const res = await client.rawRequest(query);
+      const res = await rawRequest(client, query);
 
       // Attach response metadata to the client function
       requestFunction.meta = {
