@@ -5,6 +5,10 @@ const SubgraphQueryUtil = require('../../utils/subgraph-query');
 const { SG_CACHE_CONFIG } = require('./cache-config');
 const CommonSubgraphRepository = require('./common-subgraph');
 
+// Filling an empty cache takes dozens of consecutive subgraph requests per query. This is the number of queries which can
+// be filled/updated at once, others wait. Prevents exceeding the rate limit of the subgraph proxy.
+const MAX_SIMULTANEOUS_QUERIES = 4;
+
 // Caches past season results for configured queries, enabling retrieval of the full history to be fast
 class SubgraphCache {
   // Introspection is required at runtime to build the schema.
@@ -13,7 +17,43 @@ class SubgraphCache {
   static initialIntrospection = {};
   static introspectionDeployment = {};
 
+  // The queries in progress. Simultaneous requests for the same results share a single one
+  static #pending = new Map();
+  static #running = 0;
+  static #waiting = [];
+
   static async get(cacheQueryName, where) {
+    const key = JSON.stringify([cacheQueryName, where]);
+    if (!this.#pending.has(key)) {
+      this.#pending.set(
+        key,
+        this.#limited(() => this._getUpdatedResults(cacheQueryName, where)).finally(() => this.#pending.delete(key))
+      );
+    }
+    // The array is copied as it can be shared with other requests
+    return [...(await this.#pending.get(key))];
+  }
+
+  static async #limited(fn) {
+    if (this.#running >= MAX_SIMULTANEOUS_QUERIES) {
+      await new Promise((resolve) => this.#waiting.push(resolve));
+    } else {
+      ++this.#running;
+    }
+    try {
+      return await fn();
+    } finally {
+      // The place is handed over to the next in line, if any
+      const next = this.#waiting.shift();
+      if (next) {
+        next();
+      } else {
+        --this.#running;
+      }
+    }
+  }
+
+  static async _getUpdatedResults(cacheQueryName, where) {
     const sgName = SG_CACHE_CONFIG[cacheQueryName].subgraph;
 
     const introspection = this.initialIntrospection[sgName];
