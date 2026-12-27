@@ -6,7 +6,9 @@ const initGraphql = async (router) => {
   const { typeDefs, resolvers } = await GraphQLSchema.getTypeDefsAndResolvers();
   const apollo = new ApolloServer({
     typeDefs,
-    resolvers
+    resolvers,
+    // Apollo Server 5 answers these errors with status 400 by default; keep 200 for existing clients
+    status400ForVariableCoercionErrors: false
   });
   await apollo.start();
 

@@ -5,8 +5,8 @@ const snapshotRoutes = require('./routes/snapshot-routes.js');
 const initGraphql = require('./routes/graphql/init.js');
 
 const Koa = require('koa');
-const bodyParser = require('koa-bodyparser');
-const Router = require('koa-router');
+const { bodyParser } = require('@koa/bodyparser');
+const Router = require('@koa/router');
 const cors = require('@koa/cors');
 const { activateJobs } = require('./scheduled/cron-schedule.js');
 const { sequelize } = require('./repository/postgres/models/index.js');

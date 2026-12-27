@@ -1,4 +1,4 @@
-const Router = require('koa-router');
+const Router = require('@koa/router');
 const RestParsingUtil = require('../utils/rest-parsing');
 const SnapshotVotingService = require('../service/snapshot-voting');
 const InputError = require('../error/input-error');
