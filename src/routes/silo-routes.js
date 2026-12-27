@@ -16,7 +16,7 @@ const { getMigratedGrownStalk, getUnmigratedGrownStalk } = require('../service/s
 const YieldService = require('../service/yield-service');
 const RestParsingUtil = require('../utils/rest-parsing');
 
-const Router = require('koa-router');
+const Router = require('@koa/router');
 const router = new Router({
   prefix: '/silo'
 });

@@ -1,4 +1,4 @@
-const Router = require('koa-router');
+const Router = require('@koa/router');
 const { getTickers, getTrades } = require('../service/coingecko-service');
 const RestParsingUtil = require('../utils/rest-parsing');
 const InputError = require('../error/input-error');
