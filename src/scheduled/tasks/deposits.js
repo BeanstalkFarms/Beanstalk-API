@@ -170,9 +170,9 @@ class DepositsTask {
       netActivity[key].bdv += BigInt(event.type) * event.bdv;
     }
 
-    // Filter 0 entries (no net activity)
+    // Filter 0 entries (no net activity). The bdv can also change when the amount does not, i.e. in a convert.
     for (const key in netActivity) {
-      if (netActivity[key].amount === 0n) {
+      if (netActivity[key].amount === 0n && netActivity[key].bdv === 0n) {
         delete netActivity[key];
       }
     }
@@ -198,7 +198,7 @@ class DepositsTask {
     const depositKeys = new Set(deposits.map((d) => `${d.account}|${d.token}|${d.stem}`));
     const newDeposits = [];
     for (const key in netActivity) {
-      if (!depositKeys.has(key)) {
+      if (!depositKeys.has(key) && netActivity[key].amount !== 0n) {
         const newDeposit = new DepositDto();
         newDeposits.push(newDeposit);
 

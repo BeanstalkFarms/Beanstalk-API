@@ -83,6 +83,34 @@ describe('Deposits Task', () => {
     expect(netActivity['ghi|urbean|-123456']).toBeUndefined();
   });
 
+  test('Includes deposits whose bdv changed while their amount did not', async () => {
+    const event = { account: 'abc', token: 'bean', amount: 50n };
+    jest.spyOn(DepositEvents, 'getSiloDepositEvents').mockResolvedValue([
+      { ...event, type: -1, stem: 500n, bdv: 30n },
+      { ...event, type: 1, stem: 500n, bdv: 45n },
+      { ...event, type: 1, stem: 600n, bdv: 30n },
+      { ...event, type: -1, stem: 600n, bdv: 30n }
+    ]);
+    jest.spyOn(SiloService, 'getMowStems').mockResolvedValue({});
+
+    const netActivity = await DepositsTask.getNetChange(100, 200);
+    expect(netActivity).toEqual({ 'abc|bean|500': { amount: 0n, bdv: 15n } });
+
+    const deposit = {
+      account: 'abc',
+      token: 'bean',
+      stem: 500n,
+      depositedAmount: 50n,
+      depositedBdv: 30n,
+      setStalkAndSeeds: jest.fn()
+    };
+    const { toDelete, toUpsert } = await DepositsTask.updateDtoList([deposit], netActivity, { bean: {} });
+    expect(toDelete.length).toBe(0);
+    expect(toUpsert).toEqual([deposit]);
+    expect(deposit.depositedAmount).toBe(50n);
+    expect(deposit.depositedBdv).toBe(45n);
+  });
+
   test('Updates current values', async () => {
     const deposits = [
       {
