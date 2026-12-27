@@ -359,12 +359,110 @@ paths:
                   bean: 0
                   stalk: 0.8642958966146155
                   ownership: 0.6044476224863509
+  /silo/grown-stalk:
+    post:
+      tags:
+        - Silo
+      summary: Get Grown Stalk by wallet and token
+      operationId: siloGrownStalk
+      description: |
+        Returns Grown Stalk in Stalk units, sorted by descending account total.
+        On Arbitrum, the service converts each token balance from 16 decimals
+        and rounds it to two decimal places before summing. Small balances may display as zero.
+        The response contains JSON numbers. Use the contract for exact base units.
+
+        The query uses the requested block or the latest block, capped at the latest
+        block indexed by the subgraph. A timestamp takes precedence over a block number.
+      parameters:
+        - name: chain
+          in: query
+          description: Select an enabled network. Omit to use the server default.
+          schema:
+            type: string
+            enum: [arb, eth]
+        - name: blockNumber
+          in: query
+          description: Block number on the selected network.
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/timestamp'
+        - name: type
+          in: query
+          description: |
+            On Arbitrum, all and migrated return the same balances.
+            Unmigrated returns a zero total and an empty accounts array.
+            On Ethereum, migrated uses Silo V3 balances and unmigrated covers
+            pre-V3 accounts. All combines both sets. Ethereum uses 10 Stalk decimals.
+          schema:
+            type: string
+            enum: [all, migrated, unmigrated]
+            default: all
+      requestBody:
+        required: true
+        description: |
+          Send a JSON array of wallet addresses. The route has no account-count
+          parameter or fixed item cap. Use small batches to limit RPC work.
+          Duplicate addresses count repeatedly in migrated balances.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: string
+                pattern: '^0x[0-9a-fA-F]{40}$'
+            example:
+              - '0x1111111111111111111111111111111111111111'
+      responses:
+        '200':
+          description: Grown Stalk totals and per-account balances.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, accounts]
+                properties:
+                  total:
+                    type: number
+                  accounts:
+                    type: array
+                    items:
+                      type: object
+                      required: [account, siloV3, total]
+                      properties:
+                        account:
+                          type: string
+                          description: Lowercase wallet address.
+                        siloV3:
+                          type: boolean
+                        total:
+                          type: number
+                        breakdown:
+                          type: object
+                          description: Grown Stalk by token address for Silo V3 balances.
+                          additionalProperties:
+                            type: number
+                        upToStemsDeployment:
+                          type: number
+                          description: Grown Stalk before Stems for unmigrated accounts.
+                        afterStemsDeployment:
+                          type: object
+                          description: Grown Stalk by token address after Stems for unmigrated accounts.
+                          additionalProperties:
+                            type: number
+        '400':
+          description: The selected chain is invalid or disabled.
+
   /silo/deposits:
     post:
       tags:
         - Silo
       summary: Retrieves detailed information about Deposits in the silo.
       operationId: siloDeposits
+      description: |
+        This list covers deposits issued to individual accounts. Arbitrum's global
+        totals also include L1 contract deposits reserved at migration. Those
+        deposits appear in account rows only after a receiver claims them.
+        See [issueDeposits](https://github.com/BeanstalkFarms/Beanstalk/blob/b00050bf5d344c3da2440119aa0a225547704075/protocol/contracts/beanstalk/migration/L1ReceiverFacet.sol#L164-L198).
       requestBody:
         required: true
         content:
