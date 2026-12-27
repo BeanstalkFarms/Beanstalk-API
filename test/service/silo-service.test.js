@@ -6,6 +6,9 @@ const {
 } = require('../../src/constants/raw/beanstalk-eth');
 const Contracts = require('../../src/datasources/contracts/contracts');
 const whitelistedSGResponse = require('../mock-responses/subgraph/silo-service/whitelistedTokens.json');
+const BeanstalkSubgraphRepository = require('../../src/repository/subgraph/beanstalk-subgraph');
+const EnvUtil = require('../../src/utils/env');
+const { C } = require('../../src/constants/runtime-constants');
 const { mockBeanstalkSG, mockWrappedSgReturnData } = require('../util/mock-sg');
 
 const defaultOptions = { blockNumber: 19000000 };
@@ -39,6 +42,34 @@ describe('SiloService', () => {
     expect(grownStalk.total).toEqual(325);
     expect(grownStalk.accounts[0].account).toEqual(accounts[0]);
     expect(grownStalk.accounts[1].total).toEqual(75);
+  });
+
+  describe('grown stalk on Arbitrum', () => {
+    beforeEach(() => {
+      jest.spyOn(EnvUtil, 'defaultChain').mockReturnValue('arb');
+    });
+
+    afterEach(() => {
+      jest.spyOn(EnvUtil, 'defaultChain').mockReturnValue('eth');
+    });
+
+    it('should use the 16 decimals of stalk', async () => {
+      jest
+        .spyOn(BeanstalkSubgraphRepository, 'getPreviouslyWhitelistedTokens')
+        .mockResolvedValueOnce({ all: [C().BEAN] });
+      jest.spyOn(Contracts, 'getBeanstalk').mockReturnValue({
+        balanceOfGrownStalk: jest.fn().mockResolvedValue(134291915594309592n)
+      });
+
+      const grownStalk = await getMigratedGrownStalk(['0xabcd'], defaultOptions);
+
+      expect(grownStalk.total).toEqual(13.43);
+      expect(grownStalk.accounts[0].breakdown[C().BEAN]).toEqual(13.43);
+    });
+
+    it('should have no accounts from before silo v3', async () => {
+      expect(await getUnmigratedGrownStalk(['0xabcd'], defaultOptions)).toEqual({ total: 0, accounts: [] });
+    });
   });
 
   it('should fetch pre-silov3 grown stalk', async () => {
