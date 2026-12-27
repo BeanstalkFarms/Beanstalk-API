@@ -34,7 +34,7 @@ class DepositRepository {
     if (sort) {
       options.order = this._constructFindSort(sort);
     }
-    options.limit = limit ?? 100;
+    options.limit = limit;
     if (skip) {
       options.offset = skip;
     }
@@ -64,6 +64,13 @@ class DepositRepository {
           [Sequelize.Op.in]: depositIds
         }
       },
+      transaction: AsyncContext.getOrUndef('transaction')
+    });
+  }
+
+  static async destroyAll(chain) {
+    await sequelize.models.Deposit.destroy({
+      where: { chain },
       transaction: AsyncContext.getOrUndef('transaction')
     });
   }

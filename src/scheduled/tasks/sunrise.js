@@ -2,6 +2,7 @@ const SiloService = require('../../service/silo-service');
 const YieldService = require('../../service/yield-service');
 const Log = require('../../utils/logging');
 const OnSunriseUtil = require('../util/on-sunrise');
+const DepositsTask = require('./deposits');
 
 class SunriseTask {
   static async handleSunrise() {
@@ -13,6 +14,9 @@ class SunriseTask {
     const tokenModels = await SiloService.updateWhitelistedTokenInfo();
 
     await YieldService.saveSeasonalApys({ tokenModels });
+
+    // Keeps the deposits current to within a season, whether or not the more frequent deposits job is activated.
+    await DepositsTask.run({ isHourly: true });
   }
 }
 

@@ -4,6 +4,7 @@ const DepositRepository = require('../../../src/repository/postgres/queries/depo
 const DepositSeeder = require('../../../src/repository/postgres/startup-seeders/deposit-seeder');
 const DepositService = require('../../../src/service/deposit-service');
 const SiloService = require('../../../src/service/silo-service');
+const CommonSubgraphRepository = require('../../../src/repository/subgraph/common-subgraph');
 const AsyncContext = require('../../../src/utils/async/context');
 const Log = require('../../../src/utils/logging');
 const { allToBigInt } = require('../../../src/utils/number');
@@ -14,6 +15,7 @@ describe('Deposit Seeder', () => {
     jest.restoreAllMocks();
     jest.spyOn(Log, 'info').mockImplementation(() => {});
     jest.spyOn(DepositRepository, 'numRows').mockResolvedValue(0);
+    jest.spyOn(CommonSubgraphRepository, 'getMeta').mockResolvedValue({ block: 50 });
     jest.spyOn(AlchemyUtil, 'providerForChain').mockReturnValue({
       getBlock: jest.fn().mockResolvedValue({ number: 50 })
     });
@@ -35,5 +37,13 @@ describe('Deposit Seeder', () => {
     jest.spyOn(AsyncContext, 'sequelizeTransaction').mockImplementation(() => {});
 
     await DepositSeeder.run();
+    expect(SiloService.getWhitelistedTokenInfo).toHaveBeenCalledWith(expect.objectContaining({ block: 50 }));
+  });
+
+  test('Does nothing when there are deposits already', async () => {
+    DepositRepository.numRows.mockResolvedValue(5);
+    const rebuildSpy = jest.spyOn(DepositSeeder, 'rebuild').mockResolvedValue();
+    await DepositSeeder.run();
+    expect(rebuildSpy).not.toHaveBeenCalled();
   });
 });
