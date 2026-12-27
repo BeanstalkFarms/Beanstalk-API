@@ -6,28 +6,57 @@ const AsyncContext = require('../../utils/async/context');
 const ChainUtil = require('../../utils/chain');
 const AppMetaService = require('../../service/meta-service');
 const DepositRepository = require('../../repository/postgres/queries/deposit-repository');
+const DepositSeeder = require('../../repository/postgres/startup-seeders/deposit-seeder');
 const { percentDiff } = require('../../utils/number');
 const Log = require('../../utils/logging');
 const SiloService = require('../../service/silo-service');
 
 const DEFAULT_UPDATE_THRESHOLD = 0.01;
 const HOURLY_UPDATE_THRESHOLD = 0.005;
+// If the deposits are further behind than this, the list is rebuilt from the subgraph instead of from events.
+// This is about 7 hours on Arbitrum. RPC providers do not serve the events of arbitrarily large ranges.
+const MAX_BLOCKS_BEHIND = 100000;
 
 class DepositsTask {
-  static async updateDeposits() {
+  static __isRunning = false;
+
+  // Updates the deposits unless an update is already in progress
+  static async run(options) {
+    if (DepositsTask.__isRunning) {
+      Log.info('Deposits task is still running, skipping...');
+      return;
+    }
+
+    try {
+      DepositsTask.__isRunning = true;
+      await DepositsTask.updateDeposits(options);
+    } finally {
+      DepositsTask.__isRunning = false;
+    }
+  }
+
+  static async updateDeposits({ isHourly = new Date().getMinutes() === 0 } = {}) {
     const count = await DepositRepository.numRows();
     if (count === 0) {
       Log.info(`Skipping deposit task, deposits table was empty.`);
       return;
     }
 
-    const isHourly = new Date().getMinutes() === 0;
     const { lastUpdate, lastBdvs } = await AppMetaService.getLambdaMeta();
 
     // Determine range of blocks to update on
     const currentBlock = (await C().RPC.getBlock()).number;
     // Buffer to avoid issues with a chain reorg
     const updateBlock = currentBlock - ChainUtil.blocksPerInterval(C().CHAIN, 10000);
+
+    if (updateBlock <= lastUpdate) {
+      return;
+    }
+    if (updateBlock - lastUpdate > MAX_BLOCKS_BEHIND) {
+      Log.info(`Deposits were last updated at block ${lastUpdate}, rebuilding the list from the subgraph.`);
+      await DepositSeeder.rebuild();
+      return;
+    }
 
     const tokenInfos = await SiloService.getWhitelistedTokenInfo({ block: updateBlock, chain: C().CHAIN });
 

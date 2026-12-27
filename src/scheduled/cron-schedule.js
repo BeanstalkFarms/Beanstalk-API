@@ -12,19 +12,7 @@ const ALL_JOBS = {
   },
   deposits: {
     cron: '* * * * *',
-    function: async () => {
-      if (DepositsTask.__cronLock) {
-        Log.info('Deposits task is still running, skipping this minute...');
-        return;
-      }
-
-      try {
-        DepositsTask.__cronLock = true;
-        await DepositsTask.updateDeposits();
-      } finally {
-        DepositsTask.__cronLock = false;
-      }
-    }
+    function: () => DepositsTask.run()
   },
   alert: {
     cron: '*/10 * * * * *',

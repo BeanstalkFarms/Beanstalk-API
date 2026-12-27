@@ -1,9 +1,77 @@
 const DepositEvents = require('../../src/datasources/events/deposit-events');
 const DepositsTask = require('../../src/scheduled/tasks/deposits');
+const DepositSeeder = require('../../src/repository/postgres/startup-seeders/deposit-seeder');
+const DepositRepository = require('../../src/repository/postgres/queries/deposit-repository');
+const AppMetaService = require('../../src/service/meta-service');
 const SiloService = require('../../src/service/silo-service');
+const AlchemyUtil = require('../../src/datasources/alchemy');
+const AsyncContext = require('../../src/utils/async/context');
+const Log = require('../../src/utils/logging');
 const { allToBigInt } = require('../../src/utils/number');
 
 describe('Deposits Task', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  describe('Range of blocks', () => {
+    let rebuildSpy, listSpy;
+    beforeEach(() => {
+      jest.spyOn(Log, 'info').mockImplementation(() => {});
+      jest.spyOn(DepositRepository, 'numRows').mockResolvedValue(5);
+      jest
+        .spyOn(AlchemyUtil, 'providerForChain')
+        .mockReturnValue({ getBlock: jest.fn().mockResolvedValue({ number: 1000000 }) });
+      jest.spyOn(SiloService, 'getWhitelistedTokenInfo').mockResolvedValue({});
+      jest.spyOn(AsyncContext, 'sequelizeTransaction').mockImplementation((callback) => callback());
+      jest.spyOn(AppMetaService, 'setLastDepositUpdate').mockResolvedValue();
+      jest.spyOn(AppMetaService, 'setLastLambdaBdvs').mockResolvedValue();
+      jest.spyOn(DepositsTask, 'updateMowStems').mockResolvedValue();
+      rebuildSpy = jest.spyOn(DepositSeeder, 'rebuild').mockResolvedValue();
+      listSpy = jest.spyOn(DepositsTask, 'updateDepositsList').mockResolvedValue();
+    });
+
+    test('Updates from events when the list is recent', async () => {
+      jest.spyOn(AppMetaService, 'getLambdaMeta').mockResolvedValue({ lastUpdate: 990000, lastBdvs: {} });
+      await DepositsTask.run({ isHourly: false });
+      expect(rebuildSpy).not.toHaveBeenCalled();
+      expect(listSpy).toHaveBeenCalledTimes(1);
+      expect(listSpy.mock.calls[0][0]).toBe(990001);
+    });
+
+    test('Rebuilds the list when it is far behind', async () => {
+      jest.spyOn(AppMetaService, 'getLambdaMeta').mockResolvedValue({ lastUpdate: 1000, lastBdvs: {} });
+      await DepositsTask.run({ isHourly: false });
+      expect(rebuildSpy).toHaveBeenCalledTimes(1);
+      expect(listSpy).not.toHaveBeenCalled();
+    });
+
+    test('Does nothing when there are no new blocks', async () => {
+      jest.spyOn(AppMetaService, 'getLambdaMeta').mockResolvedValue({ lastUpdate: 1000000, lastBdvs: {} });
+      await DepositsTask.run({ isHourly: false });
+      expect(rebuildSpy).not.toHaveBeenCalled();
+      expect(listSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  test('Does not run twice at the same time, and runs again after a failure', async () => {
+    jest.spyOn(Log, 'info').mockImplementation(() => {});
+    let finish;
+    const updateSpy = jest
+      .spyOn(DepositsTask, 'updateDeposits')
+      .mockImplementationOnce(() => new Promise((_, reject) => (finish = () => reject(new Error('failed')))))
+      .mockResolvedValue();
+
+    const first = DepositsTask.run();
+    await DepositsTask.run();
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+
+    finish();
+    await expect(first).rejects.toThrow('failed');
+    await DepositsTask.run();
+    expect(updateSpy).toHaveBeenCalledTimes(2);
+  });
+
   test('Identifies net deposit activity over block range', async () => {
     const events = require('../mock-responses/events/getSiloDepositEvents.json');
     jest.spyOn(DepositEvents, 'getSiloDepositEvents').mockResolvedValue(allToBigInt(events, ['type']));

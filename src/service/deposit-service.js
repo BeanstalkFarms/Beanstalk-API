@@ -22,6 +22,7 @@ class DepositService {
     request.account && criteriaList.push({ account: request.account });
     request.token && criteriaList.push({ token: request.token });
 
+    request.limit ??= 100;
     if (!request.sort) {
       request.sort = {
         type: 'absolute',
@@ -78,6 +79,10 @@ class DepositService {
   static async removeDeposits(depositDtos) {
     const depositIds = depositDtos.map((d) => d.id);
     await DepositRepository.destroyByIds(depositIds);
+  }
+
+  static async removeAllDeposits() {
+    await DepositRepository.destroyAll(C().CHAIN);
   }
 
   // Update mow stems for each deposit
