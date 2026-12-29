@@ -486,7 +486,7 @@ paths:
                     type:
                       type: string
                       enum: [absolute, relative]
-                      description: Absolute sorting will return the largest absolue differences, while relative will return largest relative differences. Absolute sorting will thus prefer larger farmers.
+                      description: Absolute sorting will return the largest absolue differences, while relative will return largest relative differences. Absolute sorting will thus prefer larger farmers. Relative sorting lists deposits whose current value is zero last.
                     field:
                       type: string
                       enum: [bdv, stalk, seeds]
